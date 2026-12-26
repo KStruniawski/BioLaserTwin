@@ -28,7 +28,7 @@ from biolaser_twin.solvers import (
 
 def test_version_and_solvers_never_import_simulator() -> None:
     """Enforce v0.2.0 version consistency and strict anti-inverse-crime isolation."""
-    assert __version__ == "0.2.0"
+    assert __version__ == "0.3.0"
     pkg_dir = Path(__file__).resolve().parent.parent / "biolaser_twin" / "solvers"
     for py_file in pkg_dir.glob("*.py"):
         tree = ast.parse(py_file.read_text(encoding="utf-8"))

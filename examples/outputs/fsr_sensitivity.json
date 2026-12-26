@@ -1,0 +1,47 @@
+[
+  {
+    "config": "L0_ideal",
+    "fsr_analytical_nm": 2.9148,
+    "median_bias_nm": 0.002,
+    "p05_bias_nm": 0.002,
+    "p95_bias_nm": 0.002,
+    "lasing_detection_rate": 1.0,
+    "ambiguity_flag_rate": 0.0
+  },
+  {
+    "config": "L1_dispersion",
+    "fsr_analytical_nm": 2.8734,
+    "median_bias_nm": -0.0431,
+    "p05_bias_nm": -0.0485,
+    "p95_bias_nm": -0.0409,
+    "lasing_detection_rate": 1.0,
+    "ambiguity_flag_rate": 0.083
+  },
+  {
+    "config": "L2_jitter3pct",
+    "fsr_analytical_nm": 2.8734,
+    "median_bias_nm": -0.0429,
+    "p05_bias_nm": -0.0667,
+    "p95_bias_nm": -0.0163,
+    "lasing_detection_rate": 1.0,
+    "ambiguity_flag_rate": 0.167
+  },
+  {
+    "config": "L2_coarse_psf",
+    "fsr_analytical_nm": 2.8734,
+    "median_bias_nm": 10.5409,
+    "p05_bias_nm": 4.2956,
+    "p95_bias_nm": 20.1311,
+    "lasing_detection_rate": 1.0,
+    "ambiguity_flag_rate": 1.0
+  },
+  {
+    "config": "L2_narrow_win",
+    "fsr_analytical_nm": 2.8734,
+    "median_bias_nm": -0.0716,
+    "p05_bias_nm": -0.2249,
+    "p95_bias_nm": -0.0221,
+    "lasing_detection_rate": 1.0,
+    "ambiguity_flag_rate": 1.0
+  }
+]

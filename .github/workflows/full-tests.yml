@@ -2,22 +2,47 @@ name: Full Test Suite
 
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 jobs:
   full-pytest:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.11"
+            numpy-spec: "numpy==1.26.4"
+          - python-version: "3.12"
+            numpy-spec: "numpy>=2.2,<2.4"
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install package and dev tools
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev]" "${{ matrix.numpy-spec }}"
 
-      - name: Run full 59-test pytest suite
-        run: pytest -v
+      - name: Record environment
+        run: |
+          python -m pip freeze > pip_freeze.txt
+          python -c "import numpy as np, scipy, torch; print('numpy:', np.__version__, 'scipy:', scipy.__version__, 'torch:', torch.__version__)"
+
+      - name: Run full pytest suite
+        run: pytest -v --durations=0 --junitxml=junit.xml
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-py${{ matrix.python-version }}
+          path: |
+            junit.xml
+            pip_freeze.txt

@@ -2,17 +2,116 @@
 
 from dataclasses import dataclass
 from functools import lru_cache
+import csv
 import json
 from pathlib import Path
+import warnings
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from .longitudinal import LongitudinalParams, SampleHistory, relax_sample_history, update_sample_history
 from .photophysics import (
+    GainEnvelopeParams,
     TruthSampleState,
     effective_gain_and_emission,
     wavelength_dependent_scattering,
 )
+
+
+@dataclass(frozen=True)
+class MirrorSpectrum:
+    """User-supplied wavelength-dependent mirror reflectance spectrum."""
+
+    wavelength_nm: np.ndarray
+    reflectance: np.ndarray
+    transmittance: np.ndarray | None = None
+    angle_deg: float = 0.0
+    source: str = "user"
+
+    def __post_init__(self) -> None:
+        wl = np.asarray(self.wavelength_nm, dtype=float)
+        refl = np.asarray(self.reflectance, dtype=float)
+        if wl.ndim != 1 or refl.ndim != 1 or wl.size < 2 or wl.size != refl.size:
+            raise ValueError("wavelength_nm and reflectance must be 1D arrays of equal length >= 2")
+        if not (np.all(np.isfinite(wl)) and np.all(np.isfinite(refl))):
+            raise ValueError("wavelength_nm and reflectance must be finite")
+        if not np.all(np.diff(wl) > 0.0):
+            raise ValueError("wavelength_nm must be strictly increasing")
+        if np.any((refl < 0.0) | (refl > 1.0)):
+            raise ValueError("reflectance must satisfy 0 <= R <= 1")
+        object.__setattr__(self, "wavelength_nm", wl)
+        object.__setattr__(self, "reflectance", refl)
+        if self.transmittance is not None:
+            trans = np.asarray(self.transmittance, dtype=float)
+            if trans.shape != wl.shape or not np.all(np.isfinite(trans)):
+                raise ValueError("transmittance must be finite with same shape as wavelength_nm")
+            if np.any((trans < 0.0) | (trans > 1.0)):
+                raise ValueError("transmittance must satisfy 0 <= T <= 1")
+            if np.any(refl + trans > 1.0 + 1e-6):
+                raise ValueError("energy conservation violated: R + T > 1")
+            object.__setattr__(self, "transmittance", trans)
+
+
+def load_mirror_spectrum(
+    path: str | Path,
+    *,
+    angle_deg: float = 0.0,
+    source: str | None = None,
+) -> MirrorSpectrum:
+    """Load a mirror reflectance spectrum from a CSV/TSV or JSON file."""
+    p = Path(path)
+    src = source if source is not None else p.name
+    if p.suffix.lower() == ".json":
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        wl = np.asarray(raw["wavelength_nm"], dtype=float)
+        trans = raw.get("transmittance", raw.get("T"))
+        refl = raw.get("reflectance", raw.get("R"))
+        if refl is None and trans is not None:
+            warnings.warn(
+                "Mirror spectrum supplies transmittance without reflectance; assuming lossless R = 1 - T.",
+                UserWarning,
+                stacklevel=2,
+            )
+            trans_arr = np.asarray(trans, dtype=float)
+            refl = 1.0 - trans_arr
+        elif refl is None:
+            raise KeyError("JSON mirror spectrum must contain 'reflectance'/'R' or 'transmittance'/'T'")
+        return MirrorSpectrum(
+            wavelength_nm=wl,
+            reflectance=np.asarray(refl, dtype=float),
+            transmittance=None if trans is None else np.asarray(trans, dtype=float),
+            angle_deg=float(raw.get("angle_deg", angle_deg)),
+            source=str(raw.get("source", src)),
+        )
+
+    delimiter = "\t" if p.suffix.lower() == ".tsv" else ","
+    with p.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter=delimiter)
+        if reader.fieldnames is None or "wavelength_nm" not in reader.fieldnames:
+            raise ValueError("CSV/TSV mirror spectrum must include a 'wavelength_nm' header column")
+        rows = list(reader)
+    wl = np.asarray([float(row["wavelength_nm"]) for row in rows], dtype=float)
+    r_key = "reflectance" if "reflectance" in reader.fieldnames else ("R" if "R" in reader.fieldnames else None)
+    t_key = "transmittance" if "transmittance" in reader.fieldnames else ("T" if "T" in reader.fieldnames else None)
+    trans_arr = np.asarray([float(row[t_key]) for row in rows], dtype=float) if t_key is not None else None
+    if r_key is not None:
+        refl_arr = np.asarray([float(row[r_key]) for row in rows], dtype=float)
+    elif trans_arr is not None:
+        warnings.warn(
+            "Mirror spectrum supplies transmittance without reflectance; assuming lossless R = 1 - T.",
+            UserWarning,
+            stacklevel=2,
+        )
+        refl_arr = 1.0 - trans_arr
+    else:
+        raise ValueError("CSV/TSV mirror spectrum must include 'reflectance'/'R' or 'transmittance'/'T'")
+    return MirrorSpectrum(
+        wavelength_nm=wl,
+        reflectance=refl_arr,
+        transmittance=trans_arr,
+        angle_deg=angle_deg,
+        source=src,
+    )
 
 
 @lru_cache(maxsize=1)
@@ -60,6 +159,8 @@ class FabryPerotConfig:
     use_sggw_dbr: bool = False
     dbr_curve: str = "experiment_R_0deg_inferred"
     dbr_shift_nm: float = 0.0
+    mirror_spectrum: MirrorSpectrum | None = None
+    gain_params: GainEnvelopeParams | None = None
     pump_jitter_rel: float | None = None
     pump_coupling_eta: float = 1.0
 
@@ -124,6 +225,15 @@ class FabryPerotTruthSimulator:
         return (n_lam + dn_dt) * (l_geom_nm + gt_penetration_nm)
 
     def _mirror_reflectivity_curve(self, wavelengths_nm: np.ndarray) -> np.ndarray:
+        if self.config.mirror_spectrum is not None:
+            spec = self.config.mirror_spectrum
+            shifted = wavelengths_nm - float(self.config.dbr_shift_nm)
+            if spec.wavelength_nm[0] > float(np.min(shifted)) + 0.5 or spec.wavelength_nm[-1] < float(np.max(shifted)) - 0.5:
+                raise ValueError(
+                    "mirror_spectrum wavelength grid does not cover the configured spectral window"
+                )
+            r_interp = np.interp(shifted, spec.wavelength_nm, spec.reflectance)
+            return np.clip(r_interp, 0.05, 0.999)
         if self.config.use_sggw_dbr:
             spec = load_sggw_dbr_mirror_spectra()
             r_interp = np.interp(
@@ -179,7 +289,8 @@ class FabryPerotTruthSimulator:
         ) + 0.5 * (d_wl_px / ov)
 
         r_lam = self._mirror_reflectivity_curve(wl_fine)
-        r_for_gain = r_lam if self.config.use_sggw_dbr else self.config.mirror_reflectivity
+        use_spectral_mirror = (self.config.mirror_spectrum is not None) or self.config.use_sggw_dbr
+        r_for_gain = r_lam if use_spectral_mirror else self.config.mirror_reflectivity
         source_spec, net_gain_cm1, _ = effective_gain_and_emission(
             state,
             excitation_nm,
@@ -187,11 +298,12 @@ class FabryPerotTruthSimulator:
             wl_fine,
             mirror_reflectivity=r_for_gain,
             bleach_factor=bleach_factor,
+            gain_params=self.config.gain_params,
         )
 
         # Gain-loaded Airy cavity: G_rt = R(lambda) * exp((g_clamp - alpha_scat - alpha_reabs) * L)
         l_cm = max(state.cavity_length_um * 1e-4, 1e-5)
-        if self.config.use_sggw_dbr:
+        if use_spectral_mirror:
             mirror_loss_ref = -np.log(np.clip(r_lam, 0.5, 0.9999) ** 2) / (2.0 * l_cm)
         else:
             r0 = min(max(self.config.mirror_reflectivity, 0.5), 0.9999)

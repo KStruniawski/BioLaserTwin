@@ -1,4 +1,4 @@
-# BioLaserTwin (`v0.2.0`)
+# BioLaserTwin (`v0.3.0`)
 
 [![DOI](https://zenodo.org/badge/1466579137.svg)](https://doi.org/10.5281/zenodo.24421423)
 
@@ -18,10 +18,10 @@ The package is organized into five decoupled subpackages under `biolaser_twin/`:
 1. **`biolaser_twin.simulator`** — Independent forward physics engine (isolated from solvers and reduced nominal models):
    - `kinetics/`: Kumar–Ramkrishna discrete-plus-geometric-pivot Population Balance Equation (PBE) solver (`96` discrete + `224` log pivots) with stiff `Radau` integration, analytical Jacobian, and SymPy symbolic audit across 7 mechanisms (`M0`–`M5`, `M_w`).
    - `aggregate_optics.py`: Rayleigh–Gans–Debye (RGD) thin-rod scattering crossover ($\ell^2 \to \ell$), Thioflavin-T (ThT) binding, and crowding microviscosity.
-   - `fp_cavity.py` & `photophysics.py`: Dispersive Fabry–Pérot Airy cavity, pump-threshold lasing dynamics, and digitized University of Warsaw (UW) dielectric Bragg reflector (DBR) spectra (`simulator/sggw_dbr_mirror_spectra.json`, `simulator/sggw_exp_lasing_spectrum_96.json`).
+   - `fp_cavity.py` & `photophysics.py`: Dispersive Fabry–Pérot Airy cavity, pump-threshold lasing dynamics, configurable `MirrorSpectrum` / `load_mirror_spectrum` and `GainEnvelopeParams`, plus digitized University of Warsaw (UW) dielectric Bragg reflector (DBR) spectra (`simulator/sggw_dbr_mirror_spectra.json`, `simulator/sggw_exp_lasing_spectrum_96.json`).
    - `longitudinal.py`: Multi-shot thermal and photobleaching sample history.
 2. **`biolaser_twin.kinetics_nominal`** — Reduced 4-moment ODE models, priors, and SymPy symbolic checks (intentionally isolated from `simulator/`).
-3. **`biolaser_twin.extractor`** — 2D spatial–spectral frame feature extractor (`frame_features.py`): peak detection, threshold estimation, center-of-mass wavelength, and Free Spectral Range (FSR) referenced to `485 nm`.
+3. **`biolaser_twin.extractor`** — 2D spatial–spectral frame feature extractor (`frame_features.py`): peak detection, threshold estimation, center-of-mass wavelength, Free Spectral Range (FSR) referenced to `485 nm`, and `FSRAmbiguityWarning` / `fsr_mode="strict"` diagnostics.
 4. **`biolaser_twin.identifiability`** — Fisher Information Matrix (FIM), optimal Design of Experiments (DoE), and quasi-likelihood profile-likelihood observability diagnostics.
 5. **`biolaser_twin.solvers`** — Inverse solvers spanning Physics-Informed Extreme Learning Machines (`kinetic_pielm.py`, `photonic_pielm.py`), classical NLS / tempered SMC (`kinetic_classical.py`), Neural/KAN UDEs (`kinetic_ude.py`), Simulation-Based Inference (`kinetic_sbi.py`), and modern SciML architectures (`kinetic_modern.py`).
 
@@ -29,9 +29,9 @@ The package is organized into five decoupled subpackages under `biolaser_twin/`:
 
 ## Installation
 
-Python `>=3.10` (tested on `3.11.0`) is required. Note that `numpy<2.4.0` is pinned for compatibility with legacy `np.trapz` calls in benchmark scripts (core `biolaser_twin` modules support both `np.trapezoid` and `np.trapz`).
+Python `>=3.10` (tested on `3.11.0`, CI matrix `3.11` and `3.12`) is required. Reproducible pinned dependencies are recorded in [`requirements-lock.txt`](requirements-lock.txt).
 
-Install the published package directly from [PyPI](https://pypi.org/project/biolaser-twin/0.2.0/):
+Install the published package directly from [PyPI](https://pypi.org/project/biolaser-twin/):
 
 ```bash
 pip install biolaser-twin
@@ -47,12 +47,34 @@ pip install -e ".[dev]"
 
 ---
 
+## Documentation
+
+- [`docs/physics.md`](docs/physics.md) — Governing PBE, RGD scattering, and gain-loaded Airy cavity equations
+- [`docs/user_guide.md`](docs/user_guide.md) — Custom `MirrorSpectrum`, `GainEnvelopeParams`, and `fsr_mode` diagnostics
+- [`docs/TOLERANCES.md`](docs/TOLERANCES.md) — Numerical tolerance policy and cross-platform regression bounds
+- [`docs/data_provenance.md`](docs/data_provenance.md) — SGGW DBR mirror digitization and `spectra-96` ROI provenance
+- [`docs/troubleshooting.md`](docs/troubleshooting.md) — Common issues and performance tuning
+
+---
+
 ## Verification & Testing
 
-Run the full unit and symbolic verification test suite (`59` tests; ~28 min, `1708.39 s` in reference log):
+Run the fast unit and symbolic verification suite (`pytest -m "not slow"`):
 
 ```bash
-pytest
+pytest -m "not slow"
+```
+
+Run the complete test suite (including slow mesh-doubling checks):
+
+```bash
+pytest -v --durations=0
+```
+
+Run the nested mesh-convergence (`1x/1.5x/2x/4x`) and independent Julia `OrdinaryDiffEq.jl` cross-check:
+
+```bash
+python3 examples/mesh_convergence.py
 ```
 
 For a fast smoke check (~1 s; `0.73 s` in reference log) of analytical cavity limits, `DesignConfig` masks, and API regression tests:
@@ -82,9 +104,7 @@ python3 examples/illustrative_spectra96.py
 
 2. **Three-stage API demonstration (`examples/forward_to_inverse.py`):** Demonstrates forward cavity rendering + feature extraction (`FSR = 2.8313 nm`), optical-latent FIM/CRB rank (`4/4`), and `AmyloFitGlobalNLSSolver.fit_predict_multi` on noisy multi-concentration nominal kinetics (`2%` seeded noise; representative output: `fit ≈ [-8.496, -3.5, -6.046, -1.757]`, `L2 ≈ 1.05`, runtime `< 10 s`):
 
-```bash
-python3 examples/forward_to_inverse.py
-```
+3. **Connected end-to-end forward-to-inverse & noise studies (`examples/end_to_end_inverse.py`, `examples/inverse_noise_study.py`, `examples/fsr_sensitivity.py`):** Demonstrates calibrated PBE $\to$ Fabry–Pérot $\to$ extractor $\to$ `AmyloFitGlobalNLSSolver` inversion, multi-noise Monte Carlo conditioning, and FSR sensitivity across fidelity levels.
 
 ---
 

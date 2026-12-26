@@ -2,6 +2,7 @@
 
 from .frame_features import (
     ExtractedFeatures,
+    FSRAmbiguityWarning,
     SweepFeatures,
     extract_spectral_features,
     extract_sweep_features,
@@ -9,6 +10,7 @@ from .frame_features import (
 
 __all__ = [
     "ExtractedFeatures",
+    "FSRAmbiguityWarning",
     "SweepFeatures",
     "extract_spectral_features",
     "extract_sweep_features",

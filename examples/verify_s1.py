@@ -11,6 +11,8 @@ requiring external benchmark scripts or cached JSON outputs:
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import numpy as np
 
 from biolaser_twin.simulator import (
@@ -89,11 +91,24 @@ def main() -> None:
 
     print(f"Max mass conservation rel err : {max(cons_errs.values()):.3e}")
     print(f"Max mesh-2x mass rel err      : {max(mesh_mass_errs.values()):.3e}")
-    print(f"Mesh-2x M2 rel err (M2, M4)   : {mesh_m2_errs['M2']:.4f}, {mesh_m2_errs['M4']:.4f}")
+    print(f"Mesh-2x mu2 rel err (M2, M4)  : {mesh_m2_errs['M2']:.4f}, {mesh_m2_errs['M4']:.4f}")
     print(f"Cohen early rel err           : {cohen_rel:.3e}")
     print(f"Oosawa limit rel err          : {oosawa_rel:.3e}")
     print(f"RGD slopes (short, long)      : {short_slope:.3f}, {long_slope:.3f}")
     print(f"history=None bitwise (0..2)   : {bitwise_ok}")
+    out = {
+        "conservation_rel_err": cons_errs,
+        "mesh_2x_mass_rel_err": mesh_mass_errs,
+        "mesh_2x_mu2_rel_err": mesh_m2_errs,
+        "cohen_early_rel_err": cohen_rel,
+        "oosawa_rel_err": oosawa_rel,
+        "rgd_short_slope": short_slope,
+        "rgd_long_slope": long_slope,
+        "history_none_bitwise_ok": bitwise_ok,
+    }
+    out_dir = Path(__file__).resolve().parent / "outputs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "verify_s1.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

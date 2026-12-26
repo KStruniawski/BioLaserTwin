@@ -86,6 +86,7 @@ def test_singular_fim_returns_inf_and_truncated_window_preserves_t0() -> None:
         nominal_kinetic_forward_observables(np.array([-8.5, -1.3, -7.0, -0.5]), np.array([0.0, 300.0]), cfg_unk)
 
 
+@pytest.mark.slow
 def test_profile_likelihood_handles_empty_boundary_and_resolved_ci() -> None:
     """Profile likelihood never reports ci_width=0 on empty/missing region and resolves interior CIs."""
     times = np.linspace(0.0, 600.0, 25)

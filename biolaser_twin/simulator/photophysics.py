@@ -6,6 +6,22 @@ import numpy as np
 
 
 @dataclass(frozen=True)
+class GainEnvelopeParams:
+    """Configurable gain-envelope and threshold-clamping parameters for ThT/fibril media."""
+
+    center_nm: float = 478.0
+    bound_shift_nm: float = 8.0
+    sigma_nm: float = 11.0
+    g0_coeff: float = 0.045
+    ase_floor: float = 0.04
+    stim_scale: float = 1.8
+    softplus_beta: float = 4.0
+    bound_gain_coeff: float = 0.55
+    free_gain_coeff: float = 0.08
+    inner_filter_coeff: float = 0.025
+
+
+@dataclass(frozen=True)
 class TruthSampleState:
     """True latent physical state of a simulated sample (hidden from solvers at test time)."""
 
@@ -96,17 +112,19 @@ def effective_gain_and_emission(
     wavelengths_nm: np.ndarray,
     mirror_reflectivity: float | np.ndarray = 0.988,
     bleach_factor: float = 1.0,
+    gain_params: GainEnvelopeParams | None = None,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """Compute spectral gain g(lambda), total loss alpha(lambda), and true threshold E_th (uJ).
 
     Uses configured mirror_reflectivity (no hard-coded R) and smooth gain clamping.
     """
+    gp = GainEnvelopeParams() if gain_params is None else gain_params
     eff_free = float(np.exp(-0.5 * ((excitation_nm - 408.0) / 18.0) ** 2))
     eff_bound = float(np.exp(-0.5 * ((excitation_nm - 442.0) / 16.0) ** 2))
 
     visc_factor = float((max(state.microviscosity_cp, 0.5) / 1.0) ** state.forster_hoffmann_x)
     c_eff = max(0.0, state.tht_conc_mm * bleach_factor)
-    inner_filter = float(np.exp(-0.025 * c_eff))
+    inner_filter = float(np.exp(-gp.inner_filter_coeff * c_eff))
 
     if state.bound_tht_um is None:
         free_contrib = (1.0 - state.bound_fraction) * eff_free * 0.12 * visc_factor
@@ -116,12 +134,12 @@ def effective_gain_and_emission(
         # mM-ThT regime: gain driven by absolute bound ThT (uM) + weak free-ThT rotor term
         c_bound_eff = max(0.0, state.bound_tht_um * bleach_factor)
         c_free_mm = max(0.0, c_eff - 1e-3 * c_bound_eff)
-        bound_gain_drive = 0.55 * c_bound_eff * eff_bound
-        free_gain_drive = 0.08 * c_free_mm * eff_free * visc_factor
+        bound_gain_drive = gp.bound_gain_coeff * c_bound_eff * eff_bound
+        free_gain_drive = gp.free_gain_coeff * c_free_mm * eff_free * visc_factor
         total_exc = (bound_gain_drive + free_gain_drive) * inner_filter
 
-    lambda_center = 478.0 + 8.0 * state.bound_fraction
-    envelope = np.exp(-0.5 * ((wavelengths_nm - lambda_center) / 11.0) ** 2)
+    lambda_center = gp.center_nm + gp.bound_shift_nm * state.bound_fraction
+    envelope = np.exp(-0.5 * ((wavelengths_nm - lambda_center) / gp.sigma_nm) ** 2)
 
     l_cm = max(state.cavity_length_um * 1e-4, 1e-5)
     if np.ndim(mirror_reflectivity) > 0:
@@ -139,7 +157,7 @@ def effective_gain_and_emission(
     total_loss_lam = mirror_loss_cm1 + alpha_scat + alpha_reabs
 
     # Unsaturated small-signal peak gain per uJ of pump
-    small_sig_gain_per_uj = 0.045 * total_exc
+    small_sig_gain_per_uj = gp.g0_coeff * total_exc
     min_loss = float(np.min(total_loss_lam))
     e_th_uj = min_loss / max(small_sig_gain_per_uj, 1e-7)
 
@@ -150,8 +168,8 @@ def effective_gain_and_emission(
 
     # Smooth ASE + stimulated source intensity (overflow-safe softplus)
     ratio = pump_energy_uj / max(e_th_uj, 1e-3)
-    smooth_above = np.logaddexp(0.0, 4.0 * (ratio - 1.0)) / 4.0
-    source_spec = (0.04 * ratio + 1.8 * smooth_above) * envelope
+    smooth_above = np.logaddexp(0.0, gp.softplus_beta * (ratio - 1.0)) / gp.softplus_beta
+    source_spec = (gp.ase_floor * ratio + gp.stim_scale * smooth_above) * envelope
 
     net_gain = clamped_gain_lam - total_loss_lam
     if np.ndim(mirror_reflectivity) == 0:

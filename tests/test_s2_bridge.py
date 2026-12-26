@@ -1,6 +1,7 @@
 """End-to-end S2 anti-inverse-crime bridge test: simulator -> disjoint dev adapter -> profile likelihood."""
 
 import numpy as np
+import pytest
 
 from biolaser_twin.extractor import extract_sweep_features
 from biolaser_twin.identifiability import (
@@ -17,6 +18,7 @@ from biolaser_twin.simulator import FabryPerotConfig, FabryPerotTruthSimulator, 
 from biolaser_twin.simulator.kinetics import MECHANISM_ZOO, solve_pbe
 
 
+@pytest.mark.slow
 def test_s2_end_to_end_simulator_to_profile_likelihood_bridge() -> None:
     """Verify S2 data-generation contract: disjoint dev calibration, >=5 noise replicates, and chi2/dof <= 3."""
     times = np.array([0.0, 90.0, 150.0, 210.0, 300.0, 450.0, 600.0])

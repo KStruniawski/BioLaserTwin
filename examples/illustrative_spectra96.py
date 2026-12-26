@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from importlib import resources
+from pathlib import Path
 
 import numpy as np
 
@@ -114,6 +115,20 @@ def main() -> None:
     print(f"Exp 485nm-conv FSR    : {exp_fsr_485:.4f} nm")
     print(f"Relative FSR diff     : {rel_diff_pct:+.2f}%")
     print(f"Full 465-535 nm peak  : {full_peak_nm:.1f} nm (CoM = {f_full.center_of_mass_nm:.1f} nm)")
+    out = {
+        "cavity_length_um": round(float(d_um), 4),
+        "n_g": round(float(n_g), 4),
+        "eta_dbr_433": round(float(eta_dbr_433), 4),
+        "lasing_detected": bool(feats.lasing_detected),
+        "sim_fsr_nm": round(float(feats.mean_fsr_nm), 4),
+        "exp_fsr_485_nm": round(float(exp_fsr_485), 4),
+        "rel_diff_pct": round(float(rel_diff_pct), 2),
+        "full_peak_nm": round(float(full_peak_nm), 1),
+        "full_com_nm": round(float(f_full.center_of_mass_nm), 1),
+    }
+    out_dir = Path(__file__).resolve().parent / "outputs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "illustrative_spectra96.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

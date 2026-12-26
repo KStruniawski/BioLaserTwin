@@ -1,8 +1,13 @@
 """Physical feature extraction from 1D spectra and 2D spatial-spectral frames."""
 
 from dataclasses import dataclass
+import warnings
 import numpy as np
 from scipy.signal import find_peaks
+
+
+class FSRAmbiguityWarning(UserWarning):
+    """Warning raised when extracted FSR may reflect missing/attenuated modes or harmonics."""
 
 
 @dataclass(frozen=True)
@@ -17,6 +22,9 @@ class ExtractedFeatures:
     apparent_fwhm_nm: float | None
     spectrometer_limited_q_flag: bool
     fit_failed: bool
+    n_fsr_peaks: int = 0
+    fsr_spacing_cv: float | None = None
+    fsr_ambiguous: bool = False
 
 
 @dataclass(frozen=True)
@@ -34,6 +42,8 @@ class SweepFeatures:
     spectrometer_limited_q_flag: bool
     saturated: bool
     fit_failed: bool
+    n_fsr_peaks: int = 0
+    fsr_ambiguous: bool = False
 
 
 def _estimate_noise_std(spectra_1d: np.ndarray, dark_frames: np.ndarray | None) -> tuple[float, float]:
@@ -123,14 +133,52 @@ def _fit_hinge_threshold(energies: np.ndarray, integrated_sig: np.ndarray) -> tu
     return best_e_th, best_excess_slope, True
 
 
+def _has_suppressed_half_modes(
+    wavelengths_nm: np.ndarray,
+    sig_above_bg: np.ndarray,
+    peaks: np.ndarray,
+    noise_std: float,
+) -> bool:
+    """Check if >=50% of inter-peak intervals contain a >=3*sigma local maximum near the midpoint."""
+    if len(peaks) < 2:
+        return False
+    wl_p = wavelengths_nm[peaks]
+    n_intervals = len(wl_p) - 1
+    n_hits = 0
+    for k in range(n_intervals):
+        lo, hi = sorted((float(wl_p[k]), float(wl_p[k + 1])))
+        span = hi - lo
+        mid = 0.5 * (lo + hi)
+        mask = (wavelengths_nm >= lo + 0.20 * span) & (wavelengths_nm <= hi - 0.20 * span)
+        seg = sig_above_bg[mask]
+        if seg.size >= 5:
+            seg_noise = float(np.median(np.abs(np.diff(seg, n=2)))) / (0.6745 * np.sqrt(6.0))
+            min_sub_prom = max(4.0 * noise_std, 4.0 * seg_noise, 0.03 * float(np.max(sig_above_bg)))
+            sub_peaks, _ = find_peaks(seg, prominence=min_sub_prom)
+            if len(sub_peaks) > 0:
+                sub_wl = wavelengths_nm[mask][sub_peaks]
+                if np.any(np.abs(sub_wl - mid) <= 0.20 * span):
+                    n_hits += 1
+    return n_hits >= 0.5 * n_intervals
+
+
 def extract_spectral_features(
     wavelengths_nm: np.ndarray,
     spectrum: np.ndarray,
     spec_psf_fwhm_nm: float = 0.10,
     noise_std: float | None = None,
     nominal_cavity_um: float = 30.0,
+    fsr_mode: str = "median",
 ) -> ExtractedFeatures:
-    """Extract moments, wavenumber-based FSR, interpolated FWHM, and resolution flag."""
+    """Extract moments, wavenumber-based FSR, interpolated FWHM, and ambiguity flags.
+
+    Assumes a single transverse-mode family, >=3 consecutive longitudinal modes above
+    max(6*noise_std, 8% peak prominence), PSF FWHM < FSR, and nominal_cavity_um within
+    roughly +/-40% of the true optical cavity length.
+    """
+    if fsr_mode not in ("median", "strict"):
+        raise ValueError(f"fsr_mode must be 'median' or 'strict', got {fsr_mode!r}")
+
     bg = float(np.percentile(spectrum, 5))
     weights = np.clip(spectrum - bg, a_min=0.0, a_max=None)
     total = float(np.sum(weights))
@@ -154,17 +202,58 @@ def extract_spectral_features(
     min_dist_px = max(2, int(0.55 * fsr_nom / d_wl))
     prominence = max(6.0 * noise_std, 0.08 * max(peak_val - bg, 0.0))
 
-    peaks, _ = find_peaks(spectrum - bg, prominence=prominence, distance=min_dist_px)
-    if len(peaks) >= 2:
+    sig_above_bg = spectrum - bg
+    peaks, _ = find_peaks(sig_above_bg, prominence=prominence, distance=min_dist_px)
+    n_peaks = int(len(peaks))
+    fsr_spacing_cv: float | None = None
+    fsr_ambiguous = False
+
+    if n_peaks >= 2:
         # Median of consecutive inverse-wavelength spacings (referenced to 485 nm)
         inv_lam = 1.0 / wavelengths_nm[peaks]
         diffs = np.diff(inv_lam)
+        spacings_nm = (485.0**2) * np.abs(diffs)
         step_inv = float(np.median(np.abs(diffs)))
         fsr_nm = float((485.0**2) * step_inv) if step_inv > 0 else None
         fit_failed = fsr_nm is None
+
+        if len(spacings_nm) >= 2 and float(np.mean(spacings_nm)) > 0.0:
+            fsr_spacing_cv = float(np.std(spacings_nm) / np.mean(spacings_nm))
+
+        half_mode_hit = _has_suppressed_half_modes(wavelengths_nm, sig_above_bg, peaks, noise_std)
+        nom_ratio = (fsr_nm / fsr_nom) if (fsr_nm is not None and fsr_nom > 0.0) else 1.0
+        min_sep_nm = min_dist_px * d_wl
+
+        fsr_ambiguous = bool(
+            n_peaks < 3
+            or (fsr_spacing_cv is not None and fsr_spacing_cv > 0.40)
+            or half_mode_hit
+            or (1.6 <= nom_ratio <= 2.4)
+            or (0.4 <= nom_ratio <= 0.6)
+            or (fsr_nm is not None and min_sep_nm >= 0.8 * fsr_nm)
+        )
+        if fsr_ambiguous:
+            warnings.warn(
+                f"Estimated FSR ({fsr_nm} nm, n_peaks={n_peaks}) may be ambiguous due to "
+                "attenuated/missing modes, sparse peak spacing, or nominal_cavity_um mismatch.",
+                FSRAmbiguityWarning,
+                stacklevel=2,
+            )
+            if fsr_mode == "strict":
+                raise ValueError(
+                    f"FSR ambiguity detected (fsr_nm={fsr_nm}, n_peaks={n_peaks}, cv={fsr_spacing_cv})"
+                )
     else:
         fsr_nm = None
         fit_failed = True
+        fsr_ambiguous = True
+        warnings.warn(
+            f"Estimated FSR is unavailable (n_peaks={n_peaks} < 2); spectral spacing is ambiguous.",
+            FSRAmbiguityWarning,
+            stacklevel=2,
+        )
+        if fsr_mode == "strict":
+            raise ValueError(f"FSR ambiguity detected (n_peaks={n_peaks} < 2)")
 
     fwhm = _interpolated_fwhm_nm(wavelengths_nm, spectrum, bg)
     spec_limited = bool(fwhm is not None and fwhm <= 1.25 * spec_psf_fwhm_nm)
@@ -178,6 +267,9 @@ def extract_spectral_features(
         apparent_fwhm_nm=fwhm,
         spectrometer_limited_q_flag=spec_limited,
         fit_failed=fit_failed,
+        n_fsr_peaks=n_peaks,
+        fsr_spacing_cv=fsr_spacing_cv,
+        fsr_ambiguous=fsr_ambiguous,
     )
 
 
@@ -189,6 +281,7 @@ def extract_sweep_features(
     dark_frames: np.ndarray | None = None,
     nominal_cavity_um: float = 30.0,
     adc_max_counts: int = 65535,
+    fsr_mode: str = "median",
 ) -> SweepFeatures:
     """Extract order-invariant threshold, slope, modal FSR, and flags from a 2D sweep."""
     if frames.ndim != 3 or frames.shape[0] == 0:
@@ -214,6 +307,7 @@ def extract_sweep_features(
         spec_psf_fwhm_nm=spec_psf_fwhm_nm,
         noise_std=noise_std,
         nominal_cavity_um=nominal_cavity_um,
+        fsr_mode=fsr_mode,
     )
 
     spatial_profile = np.mean(frames_sorted[-1], axis=1)
@@ -240,4 +334,6 @@ def extract_sweep_features(
         spectrometer_limited_q_flag=top_feats.spectrometer_limited_q_flag,
         saturated=saturated,
         fit_failed=top_feats.fit_failed,
+        n_fsr_peaks=top_feats.n_fsr_peaks,
+        fsr_ambiguous=top_feats.fsr_ambiguous,
     )

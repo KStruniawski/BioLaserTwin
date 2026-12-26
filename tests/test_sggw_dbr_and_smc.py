@@ -1,6 +1,7 @@
 """Unit tests for SGGW DBR mirror integration, dispersion inflation, and MH-SMC smoother."""
 
 import numpy as np
+import pytest
 
 from biolaser_twin.identifiability import (
     KineticObservableConfig,
@@ -37,6 +38,7 @@ def test_sggw_dbr_spectra_and_dispersive_reflectivity_preserved() -> None:
     assert np.allclose(g_rt / r_lam, 1.0, atol=0.02)
 
 
+@pytest.mark.slow
 def test_profile_likelihood_inflate_dispersion() -> None:
     """Verify inflate_dispersion=True widens CI when chi2_red > 1."""
     times = np.array([0.0, 120.0, 240.0, 360.0, 480.0, 600.0])
@@ -68,7 +70,8 @@ def test_mh_smc_sequential_importance_smoother_ess() -> None:
     mom = integrate_nominal_moment_ode(
         times, NominalKineticParams(k_n_eff=10**th[0], k_plus_eff=10**th[1], k_2_eff=10**th[2], k_c_eff=10**th[3], k_d_eff=cfg.k_d_nom)
     )
-    q1_true = float(np.trapz(4.0 * mom["O"], times) / (times[-1] * 50.0))
+    _trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+    q1_true = float(_trapz(4.0 * mom["O"], times) / (times[-1] * 50.0))
     fit_tight = SequentialImportanceSmoother(cfg, n_particles=64, seed=7).filter_predict(
         times, y_obs, theta_prior_mean=th, theta_prior_std=np.full(4, 0.25)
     )

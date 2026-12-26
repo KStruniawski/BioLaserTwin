@@ -108,25 +108,29 @@ def test_pbe_exact_mass_conservation_and_realistic_alpha_syn_regimes() -> None:
 
 
 def test_fragmentation_matrix_conservation_and_exact_daughter_distribution() -> None:
-    """Fragmentation matrix conserves mass, satisfies dP/dt = sum max(x-2q+1, 0) c, and populates small bins."""
+    """Fragmentation matrix conserves mass (normalized by gross column flux), satisfies dP/dt, and populates small bins."""
     q_min = 4
-    pivots = build_log_pivot_grid(q_min=q_min, l_max=1e4, n_discrete=64, n_log_bins=64)
-    fmat = build_conservative_fragmentation_matrix(pivots, q_min=q_min)
+    eps = float(np.finfo(float).eps)
+    for l_max, n_disc, n_log in ((1e4, 64, 64), (1e5, 96, 224)):
+        pivots = build_log_pivot_grid(q_min=q_min, l_max=l_max, n_discrete=n_disc, n_log_bins=n_log)
+        fmat = build_conservative_fragmentation_matrix(pivots, q_min=q_min)
 
-    mass_leak = np.abs(pivots @ fmat) / pivots
-    assert np.max(mass_leak) < 1e-12
+        gross_flux = np.maximum(1.0, np.sum(np.abs(pivots[:, None] * fmat), axis=0))
+        mass_leak = np.abs(pivots @ fmat) / gross_flux
+        assert float(np.max(mass_leak)) <= 64.0 * eps
 
-    # Net number production per parent at pivot x_j equals max(x_j - 2*q_min + 1, 0)
-    expected_dp = np.maximum(pivots - 2.0 * q_min + 1.0, 0.0)
-    actual_dp = np.sum(fmat, axis=0)
-    assert np.allclose(actual_dp, expected_dp, rtol=1e-10, atol=1e-12)
+        # Net number production per parent at pivot x_j equals max(x_j - 2*q_min + 1, 0)
+        expected_dp = np.maximum(pivots - 2.0 * q_min + 1.0, 0.0)
+        actual_dp = np.sum(fmat, axis=0)
+        assert np.allclose(actual_dp, expected_dp, rtol=1e-10, atol=1e-12)
 
-    # Large parent (last bin) must populate every small discrete bin 4..19 (boundary bin=1.0, interior=2.0)
-    small_daughters = fmat[:16, -1]
-    assert small_daughters[0] >= 0.99
-    assert np.all(small_daughters[1:] >= 1.99)
+        # Large parent (last bin) must populate every small discrete bin 4..19 (boundary bin=1.0, interior=2.0)
+        small_daughters = fmat[:16, -1]
+        assert small_daughters[0] >= 0.99
+        assert np.all(small_daughters[1:] >= 1.99)
 
 
+@pytest.mark.slow
 def test_pbe_mesh_doubling_convergence_m2_and_scattering() -> None:
     """Default grid converges to <= 1% on M2 and RGD scattering across M0, M1, M2, M4."""
     times = np.linspace(0.0, 600.0, 61)

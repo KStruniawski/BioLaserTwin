@@ -18,8 +18,15 @@ from .aggregate_optics import (
     rgd_sphere_cross_section,
     trajectory_to_truth_states,
 )
-from .fp_cavity import FabryPerotConfig, FabryPerotTruthSimulator, ObservationBundle
+from .fp_cavity import (
+    FabryPerotConfig,
+    FabryPerotTruthSimulator,
+    MirrorSpectrum,
+    ObservationBundle,
+    load_mirror_spectrum,
+)
 from .photophysics import (
+    GainEnvelopeParams,
     KineticTrajectory,
     TruthSampleState,
     effective_gain_and_emission,
@@ -33,9 +40,11 @@ __all__ = [
     "AggregateOpticsParams",
     "FabryPerotConfig",
     "FabryPerotTruthSimulator",
+    "GainEnvelopeParams",
     "KineticTrajectory",
     "LatentProxyVector",
     "LongitudinalParams",
+    "MirrorSpectrum",
     "ObservationBundle",
     "SampleHistory",
     "TruthSampleState",
@@ -46,6 +55,7 @@ __all__ = [
     "diffusive_refill_time_min",
     "effective_gain_and_emission",
     "kinetics",
+    "load_mirror_spectrum",
     "longitudinal",
     "make_thermal_history_temperature_fn",
     "map_latents_to_truth_state",
