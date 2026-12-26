@@ -18,7 +18,7 @@ For monomer concentration $m(t)$, on-pathway oligomer $O_{\mathrm{on}}(t)$, off-
 
 ## 2. Aggregate Optics & Microviscosity
 
-- **Rayleigh–Gans–Debye (RGD) thin-rod scattering** ($\ell = x_i$): transitions smoothly from $\propto \ell^2$ (Rayleigh limit, $k L \ll 1$) to $\propto \ell$ (thin-rod limit, $k L \gg 1$), weighted by the second moment $\mu_2 = \sum_i x_i^2 c_i$.
+- **Rayleigh–Gans–Debye (RGD) thin-rod scattering** ($\ell = x_i$): sums $\sigma_{\mathrm{scat}}(x_i,\lambda) c_i(t)$ across all fibril bins (plus oligomer contributions), transitioning smoothly from the Rayleigh limit ($\propto \ell^2$, scaling with $\mu_2 = \sum_i x_i^2 c_i$) to the thin-rod limit ($\propto \ell$).
 - **Crowding microviscosity & Förster–Hoffmann rotor**: $\eta_{\mathrm{eff}}$ increases with fibril mass fraction, modulating free ThT quantum yield via $(\eta_{\mathrm{eff}} / \eta_0)^x$ ($x = 0.55$).
 
 ## 3. Gain-Loaded Fabry–Pérot Cavity
