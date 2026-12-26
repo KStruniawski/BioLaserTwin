@@ -52,4 +52,4 @@ Passing `gain_params=None` (the default) reproduces `v0.2.0` outputs bit-for-bit
 
 ## FSR Ambiguity Diagnostics
 
-`extract_sweep_features(..., fsr_mode="median")` emits `FSRAmbiguityWarning` and sets `feats.fsr_ambiguous = True` when fewer than 3 peaks are found, spacing CV exceeds `0.25`, suppressed half-modes are detected, or peak separation approaches the spectrometer PSF limit. Pass `fsr_mode="strict"` to raise `ValueError` instead of falling back.
+`extract_sweep_features(..., fsr_mode="median")` emits `FSRAmbiguityWarning` and sets `feats.fsr_ambiguous = True` when fewer than 3 peaks are found, spacing CV exceeds `0.40`, suppressed half-modes are detected, or peak separation approaches the spectrometer PSF limit. Pass `fsr_mode="strict"` to raise `ValueError` instead of falling back.
