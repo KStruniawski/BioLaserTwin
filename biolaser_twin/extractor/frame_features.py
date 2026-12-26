@@ -230,7 +230,7 @@ def extract_spectral_features(
             or half_mode_hit
             or (1.6 <= nom_ratio <= 2.4)
             or (0.4 <= nom_ratio <= 0.6)
-            or (fsr_nm is not None and min_sep_nm >= 0.8 * fsr_nm)
+            or (fsr_nm is not None and max(min_sep_nm, spec_psf_fwhm_nm) >= 0.8 * fsr_nm)
         )
         if fsr_ambiguous:
             warnings.warn(

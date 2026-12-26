@@ -4,6 +4,7 @@ numpy==1.26.4
 packaging==23.2
 pytest==9.0.3
 ruff==0.15.12
+SciPy==1.12.0rc1
 sympy==1.13.3
 torch==2.13.0
 typing_extensions==4.15.0
