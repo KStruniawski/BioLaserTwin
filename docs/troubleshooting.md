@@ -13,4 +13,4 @@
 - **Fix**: Extend `pump_energies_uj` upper bound or use `build_observation_record` / `extract_kinetic_observable_series`, which explicitly mask censored `e_th` entries.
 
 ## 4. Slow Test Execution or High CPU Thread Contention
-- **Fix**: Set `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1` (configured automatically in `tests/conftest.py` via `torch.set_num_threads(1)`). Use `pytest -m "not slow"` for fast local checks (< 30 s) and `pytest -v` for the full verification suite.
+- **Fix**: Set `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1` (configured automatically in `tests/conftest.py` via `torch.set_num_threads(1)`). Use `pytest -m "not slow"` for fast local checks (~2 min; `137.7 s` in reference log) and `pytest -v` for the full verification suite.

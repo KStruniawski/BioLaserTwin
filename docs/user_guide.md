@@ -53,3 +53,10 @@ Passing `gain_params=None` (the default) reproduces `v0.2.0` outputs bit-for-bit
 ## FSR Ambiguity Diagnostics
 
 `extract_sweep_features(..., fsr_mode="median")` emits `FSRAmbiguityWarning` and sets `feats.fsr_ambiguous = True` when fewer than 3 peaks are found, spacing CV exceeds `0.40`, suppressed half-modes are detected, or peak separation approaches the spectrometer PSF limit. Pass `fsr_mode="strict"` to raise `ValueError` instead of falling back.
+
+## Parameter Selection Guide
+
+- **Pump energy ladder (`pump_energies_uj`)**: Span roughly $0.2\times$ to $4\times E_{\mathrm{th}}$ (e.g., `np.geomspace(5.0, 80.0, 10)` for `bound_tht_um=None` at `tht_conc_mm=3.0`) so both the sub-threshold fluorescence baseline and the above-threshold lasing slope are sampled without saturating the 16-bit ADC (`65535`).
+- **Spectrometer resolution (`spec_psf_fwhm_nm`)**: Keep $\mathrm{PSF}_{\mathrm{FWHM}} < 0.5 \times \mathrm{FSR}$ (note that `level=2` doubles `spec_psf_fwhm_nm` internally).
+- **PBE grid resolution**: Use the default `(96, 224)` grid (`320` bins) for fast sweeps ($\sim 1\%$ $\mu_2$ accuracy) and `(96, 448)` (`544` bins) when $\le 0.4\%$ $\mu_2$ accuracy is needed.
+- **Kinetic inversion conditioning**: Prefer $\ge 4$ initial monomer concentrations ($20$--$80\,\mu\mathrm{M}$) and $\le 5\%$ relative observation noise to keep $\kappa(J^T J)$ well-conditioned.

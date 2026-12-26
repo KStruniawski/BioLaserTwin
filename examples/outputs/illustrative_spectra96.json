@@ -3,6 +3,8 @@
   "n_g": 1.3524,
   "eta_dbr_433": 0.0326,
   "lasing_detected": true,
+  "n_fsr_peaks": 5,
+  "fsr_ambiguous": true,
   "sim_fsr_nm": 2.643,
   "exp_fsr_485_nm": 2.6115,
   "rel_diff_pct": 1.21,

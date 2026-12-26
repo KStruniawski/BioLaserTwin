@@ -10,4 +10,4 @@
 
 ## 2. Experimental Microcavity Dataset (`spectra-96` ROI Exemplar)
 - **Origin**: Experimental ThT-doped amyloid-fibril Fabry–Pérot microcavity measurements recorded at the University of Warsaw / SGGW biophotonics setup (shared with collaborator consent for software validation).
-- **Raw Archive vs Bundled Subset**: The full raw `.spe` imaging archive spans tens of gigabytes of spatially resolved spectrometer frames. `BioLaserTwin` bundles only the compact, anonymized digitized wavelengths of the seven resolved `spectra-96` lasing modes (`sggw_exp_lasing_spectrum_96.json`) used for the illustrative cavity-mode-spacing comparison, without redistributing raw `.spe` binaries.
+- **Raw Archive vs Bundled Subset**: The full raw `.spe` imaging archive spans tens of gigabytes of spatially resolved spectrometer frames. `BioLaserTwin` bundles only the compact digitized `spectra-96` reference file (`sggw_exp_lasing_spectrum_96.json`, containing the seven resolved mode wavelengths, relative amplitudes, and experimental metadata) used for the illustrative cavity-mode-spacing comparison, without redistributing raw `.spe` binaries.

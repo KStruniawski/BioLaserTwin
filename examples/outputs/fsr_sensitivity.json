@@ -27,6 +27,15 @@
     "ambiguity_flag_rate": 0.167
   },
   {
+    "config": "L2_default8pct",
+    "fsr_analytical_nm": 2.8734,
+    "median_bias_nm": -0.0449,
+    "p05_bias_nm": -0.0537,
+    "p95_bias_nm": -0.0038,
+    "lasing_detection_rate": 0.917,
+    "ambiguity_flag_rate": 0.333
+  },
+  {
     "config": "L2_coarse_psf",
     "fsr_analytical_nm": 2.8734,
     "median_bias_nm": 10.5409,

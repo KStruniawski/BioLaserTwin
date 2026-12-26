@@ -120,6 +120,8 @@ def main() -> None:
         "n_g": round(float(n_g), 4),
         "eta_dbr_433": round(float(eta_dbr_433), 4),
         "lasing_detected": bool(feats.lasing_detected),
+        "n_fsr_peaks": int(feats.n_fsr_peaks),
+        "fsr_ambiguous": bool(feats.fsr_ambiguous),
         "sim_fsr_nm": round(float(feats.mean_fsr_nm), 4),
         "exp_fsr_485_nm": round(float(exp_fsr_485), 4),
         "rel_diff_pct": round(float(rel_diff_pct), 2),
